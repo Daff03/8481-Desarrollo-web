@@ -1,0 +1,9 @@
+.env
+*.pem
+*.key
+__pycache__/
+.venv/
+*.db
+node_modules/
+secrets/
+mail-outbox/
