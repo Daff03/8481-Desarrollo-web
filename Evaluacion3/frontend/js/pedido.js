@@ -17,10 +17,16 @@
     var total = 0;
     ids.forEach(function (id) {
       var p = productos[id], q = cart[id];
-      total += p.precio * q;
+      var unit = p.precioFinal != null ? p.precioFinal : p.precio; // precio de hoy calculado por el servidor (con promoción si rige)
+      total += unit * q;
       var row = document.createElement('div'); row.className = 'al-sahara-cart-row';
       var nombre = document.createElement('div'); nombre.className = 'flex-grow-1'; nombre.textContent = p.nombre;
-      var precio = document.createElement('div'); precio.textContent = clp.format(p.precio);
+      if (p.promocion) {
+        var promo = document.createElement('div'); promo.className = 'small text-muted';
+        promo.textContent = p.promocion.titulo + ' (−' + p.promocion.descuentoPct + '%)';
+        nombre.append(promo);
+      }
+      var precio = document.createElement('div'); precio.textContent = clp.format(unit);
       var inp = document.createElement('input');
       inp.type = 'number'; inp.min = 1; inp.max = 20; inp.value = q; inp.className = 'form-control qty';
       inp.setAttribute('aria-label', 'Cantidad de ' + p.nombre);

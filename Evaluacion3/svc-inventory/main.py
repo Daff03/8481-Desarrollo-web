@@ -3,7 +3,8 @@ Es el único que escribe en inventory_db. orders lo usa para reservar stock de f
 nombre y precio calculados en el servidor (el navegador nunca fija precios)."""
 import asyncio, json, logging, os, re, time
 from contextlib import asynccontextmanager
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from bson import ObjectId
 from fastapi import Depends, FastAPI, HTTPException, Query
@@ -49,14 +50,26 @@ def now():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+# Las promociones se rigen por el calendario del local, no por el reloj UTC del contenedor:
+# un martes a las 22:00 en Chile ya es miércoles en UTC.
+TZ = ZoneInfo(os.environ.get("LOCAL_TZ", "America/Santiago"))
+
+
+def local_now() -> datetime:
+    return datetime.now(TZ)
+
+
 @asynccontextmanager
 async def lifespan(app):
     if os.environ.get("MONGO_URL"):
         db = get_db()
         ensure_indexes(db)
-        if os.environ.get("SEED_ON_START", "false").lower() == "true" and db.products.count_documents({}) == 0:
+        if os.environ.get("SEED_ON_START", "false").lower() == "true":
             import seed
-            seed.seed(db)
+            if db.products.count_documents({}) == 0:
+                seed.seed(db)
+            else:
+                seed.seed_promotions(db)  # bases ya creadas reciben las reglas actuales de las promociones (p. ej. sus días)
         task = asyncio.create_task(_sweeper(db))
         yield
         task.cancel()
@@ -72,16 +85,47 @@ def ensure_indexes(db):
     db.products.create_index([("categoria", ASCENDING), ("activo", ASCENDING)])
 
 
+# ------------------------------------------------------------------ promociones
+DIAS = ("", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")  # índice = isoweekday()
+
+
+def active_promotions(db, at: datetime | None = None) -> list[dict]:
+    """Promociones que rigen en este momento (hora local): dentro de su vigencia y, si tienen 'diasSemana'
+    (1 = lunes … 7 = domingo), solo esos días. Sin 'diasSemana' rige todos los días de la vigencia."""
+    at = at or local_now()
+    today, dow = at.date().isoformat(), at.isoweekday()
+    return [x for x in db.promotions.find({"vigenciaDesde": {"$lte": today}, "vigenciaHasta": {"$gte": today}})
+            if not x.get("diasSemana") or dow in x["diasSemana"]]
+
+
+def best_promotions(promos: list[dict]) -> dict:
+    """productId -> la promoción de mayor descuento que lo incluye (nunca se acumulan)."""
+    best: dict = {}
+    for x in promos:
+        for oid in x["productIds"]:
+            if oid not in best or x["descuentoPct"] > best[oid]["descuentoPct"]:
+                best[oid] = x
+    return best
+
+
+def apply_discount(precio: int, pct: int) -> int:
+    return (precio * (100 - pct) + 50) // 100  # redondeo al peso más cercano
+
+
 # ------------------------------------------------------------------ DTO (lo que sale al exterior)
-def public(p: dict) -> dict:
-    """Solo campos de catálogo. No se expone stock, activo ni fechas internas."""
+def public(p: dict, promo: dict | None = None) -> dict:
+    """Solo campos de catálogo. No se expone stock, activo ni fechas internas.
+    'precio' es el de lista; 'precioFinal' es el que se cobra hoy (con la promoción vigente, si hay)."""
+    pct = promo["descuentoPct"] if promo else 0
     return {"id": str(p["_id"]), "slug": p["slug"], "nombre": p["nombre"], "categoria": p["categoria"], "precio": p["precio"],
+            "precioFinal": apply_discount(p["precio"], pct),
+            "promocion": {"titulo": promo["titulo"], "descuentoPct": pct} if promo else None,
             "disponible": bool(p["activo"] and p["disponible"] and p["stock"] > 0),
             "descripcion": p.get("descripcion", ""), "imagen": p.get("imagen"), "popular": p.get("popular", False)}
 
 
-def staff_view(p: dict) -> dict:
-    return public(p) | {"stock": p["stock"], "activo": p["activo"]}
+def staff_view(p: dict, promo: dict | None = None) -> dict:
+    return public(p, promo) | {"stock": p["stock"], "activo": p["activo"]}
 
 
 class ProductIn(BaseModel):
@@ -157,20 +201,23 @@ def list_products(available: str | None = None, categoria: str | None = None, sl
             raise HTTPException(status_code=400, detail="slugs no válidos")
         q["slug"] = {"$in": wanted}
     cur = db.products.find(q).sort([("categoria", ASCENDING), ("nombre", ASCENDING)]).skip((page - 1) * limit).limit(limit)
-    return [public(p) for p in cur]
+    best = best_promotions(active_promotions(db))
+    return [public(p, best.get(p["_id"])) for p in cur]
 
 
 @app.get("/products/{ident}")
 def get_product(ident: str, _=Depends(guard()), db=Depends(get_db)):
-    return public(find(db, ident))
+    p = find(db, ident)
+    return public(p, best_promotions(active_promotions(db)).get(p["_id"]))
 
 
 @app.get("/promotions")
 def list_promotions(_=Depends(guard()), db=Depends(get_db)):
-    today = date.today().isoformat()
+    """Solo las que rigen hoy (vigencia + día de la semana, hora de Chile)."""
     return [{"id": str(x["_id"]), "titulo": x["titulo"], "descuentoPct": x["descuentoPct"], "vigenciaDesde": x["vigenciaDesde"],
-             "vigenciaHasta": x["vigenciaHasta"], "productIds": [str(i) for i in x["productIds"]]}
-            for x in db.promotions.find({"vigenciaDesde": {"$lte": today}, "vigenciaHasta": {"$gte": today}})]
+             "vigenciaHasta": x["vigenciaHasta"], "diasSemana": x.get("diasSemana") or [],
+             "dias": [DIAS[d] for d in x.get("diasSemana") or []], "productIds": [str(i) for i in x["productIds"]]}
+            for x in active_promotions(db)]
 
 
 # ------------------------------------------------------------------ mantenedor (S14–S17, S40)
@@ -183,7 +230,8 @@ def admin_list(categoria: str | None = None, page: int = Query(1, ge=1, le=1000)
         check_category(categoria)
         q["categoria"] = categoria
     cur = db.products.find(q).sort([("categoria", ASCENDING), ("nombre", ASCENDING)]).skip((page - 1) * limit).limit(limit)
-    return [staff_view(p) for p in cur]
+    best = best_promotions(active_promotions(db))
+    return [staff_view(p, best.get(p["_id"])) for p in cur]
 
 
 
@@ -231,11 +279,10 @@ def delete_product(ident: str, _=Depends(guard(roles=ADMIN)), db=Depends(get_db)
 
 
 # ------------------------------------------------------------------ uso interno de orders
-def effective_price(db, product: dict) -> int:
-    today = date.today().isoformat()
-    pct = max([x["descuentoPct"] for x in db.promotions.find(
-        {"productIds": product["_id"], "vigenciaDesde": {"$lte": today}, "vigenciaHasta": {"$gte": today}})] or [0])
-    return (product["precio"] * (100 - pct) + 50) // 100
+def effective_price(product: dict, best: dict) -> int:
+    """Mismo cálculo que ve el cliente en el menú (precioFinal): una sola fuente para el precio cobrado."""
+    promo = best.get(product["_id"])
+    return apply_discount(product["precio"], promo["descuentoPct"] if promo else 0)
 
 
 @app.post("/internal/reserve")
@@ -263,6 +310,7 @@ def reserve(body: ReserveIn, _=Depends(guard(services=("orders",), gateway=False
 
     done: list[tuple[ObjectId, int]] = []  # lo ya descontado y registrado en la reserva (el barrido lo puede deshacer)
     lines = []
+    best = best_promotions(active_promotions(db))  # un solo instante para todo el pedido: no cambia de día a mitad
     try:
         for it, p in resolved:
             if not p["disponible"]:
@@ -278,7 +326,7 @@ def reserve(body: ReserveIn, _=Depends(guard(services=("orders",), gateway=False
                 _rollback(db, [(p["_id"], it.cantidad)])
                 raise _Expired()
             done.append((p["_id"], it.cantidad))
-            price = effective_price(db, p)
+            price = effective_price(p, best)
             lines.append({"productId": str(p["_id"]), "slug": p["slug"], "nombre": p["nombre"], "precioUnitario": price,
                           "cantidad": it.cantidad, "subtotal": price * it.cantidad})
     except _Unavailable as e:

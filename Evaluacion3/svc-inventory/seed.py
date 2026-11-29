@@ -1,4 +1,4 @@
-"""Datos de prueba ficticios: los 12 platos del menú y dos promociones. Idempotente (upsert por slug).
+"""Datos de prueba ficticios: los 12 platos del menú y la promoción "Martes de postres". Idempotente (upsert por slug).
 Uso dentro del contenedor:  python seed.py   (requiere MONGO_URL y credenciales del servicio)"""
 from datetime import datetime, timezone
 
@@ -28,12 +28,18 @@ def seed(db, stock=50):
              "$set": {"nombre": nombre, "categoria": cat, "precio": precio, "descripcion": desc, "popular": popular,
                       "imagen": f"{IMG}{slug}.jpg", "updated_at": now}},
             upsert=True)
+    seed_promotions(db)
+    return db.products.count_documents({})
+
+
+def seed_promotions(db):
+    """Promociones de prueba. 'diasSemana' usa 1 = lunes … 7 = domingo; sin ese campo, rige todos los días de la vigencia."""
     postres = [p["_id"] for p in db.products.find({"categoria": "postres"}, {"_id": 1})]
     db.promotions.update_one(
         {"titulo": "Martes de postres"},
-        {"$set": {"descuentoPct": 15, "vigenciaDesde": "2026-11-01", "vigenciaHasta": "2026-12-31", "productIds": postres}},
+        {"$set": {"descuentoPct": 15, "vigenciaDesde": "2026-11-01", "vigenciaHasta": "2026-12-31", "diasSemana": [2],
+                  "productIds": postres}},
         upsert=True)
-    return db.products.count_documents({})
 
 
 if __name__ == "__main__":

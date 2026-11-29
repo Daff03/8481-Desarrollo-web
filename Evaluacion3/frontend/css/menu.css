@@ -151,3 +151,22 @@
   font-size: 0.95rem;
   color: var(--color-acento-oscuro);
 }
+
+/* Promoción vigente: precio normal tachado sobre el precio que se cobra hoy (los dos vienen del servidor) */
+.al-sahara-dish-precios {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.al-sahara-dish-price-old {
+  font-size: 0.8rem;
+  color: var(--color-texto-secundario);
+}
+
+.al-sahara-dish-tag-promo {
+  background-color: var(--color-primario);
+  color: var(--color-acento);
+  text-transform: none;
+  letter-spacing: 0;
+}

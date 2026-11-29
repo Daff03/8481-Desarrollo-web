@@ -34,13 +34,33 @@
   actualizarContador();
 })();
 
-// ---------- Menú: pestañas y animaciones ----------
+// ---------- Menú: se arma con el catálogo del servidor (GET /products) ----------
+// Platos, precios y promociones vienen solo de la base de datos: el HTML no tiene ningún plato escrito a mano.
+// Todo el texto se inserta con textContent (nunca innerHTML), así un nombre o descripción no puede inyectar código.
 (function () {
+  var grid = document.getElementById('menuGrid');
+  var estado = document.getElementById('menuEstado');
   var tabs = document.querySelectorAll('.al-sahara-tab-btn');
-  var dishes = document.querySelectorAll('.al-sahara-dish');
+  if (!grid) return;
+  var clp = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 });
+
+  var revealObserver = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('is-visible');
+        revealObserver.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.15 });
+  document.querySelectorAll('#menu .al-sahara-reveal').forEach(function (el) { revealObserver.observe(el); });
+
+  function categoriaActiva() {
+    var t = document.querySelector('.al-sahara-tab-btn.active');
+    return t ? t.getAttribute('data-category') : 'entradas';
+  }
 
   function showCategory(category) {
-    dishes.forEach(function (dish) {
+    grid.querySelectorAll('.al-sahara-dish').forEach(function (dish) {
       dish.classList.toggle('d-none', dish.getAttribute('data-category') !== category);
     });
   }
@@ -57,14 +77,64 @@
     });
   });
 
-  var revealEls = document.querySelectorAll('#menu .al-sahara-reveal, .al-sahara-dish');
-  var revealObserver = new IntersectionObserver(function (entries) {
-    entries.forEach(function (entry) {
-      if (entry.isIntersecting) {
-        entry.target.classList.add('is-visible');
-        revealObserver.unobserve(entry.target);
-      }
+  function el(tag, clase, texto) {
+    var e = document.createElement(tag);
+    if (clase) e.className = clase;
+    if (texto !== undefined) e.textContent = texto;
+    return e;
+  }
+
+  function tarjeta(p) {
+    var col = el('div', 'col al-sahara-dish');
+    col.setAttribute('data-category', p.categoria);
+    var card = el('div', 'card h-100 border-0 al-sahara-dish-card');
+
+    var foto = el('div', 'al-sahara-dish-img');
+    if (p.imagen) {
+      var img = el('img', 'al-sahara-dish-photo');
+      img.src = p.imagen; img.alt = p.nombre; img.width = 900; img.height = 600; img.loading = 'lazy';
+      foto.append(img);
+    }
+    if (p.promocion) foto.append(el('span', 'badge al-sahara-dish-tag al-sahara-dish-tag-promo', '−' + p.promocion.descuentoPct + '% ' + p.promocion.titulo));
+    else if (p.popular) foto.append(el('span', 'badge al-sahara-dish-tag', 'Popular'));
+
+    var body = el('div', 'card-body d-flex flex-column');
+    body.append(el('h5', 'card-title al-sahara-dish-name', p.nombre), el('p', 'card-text small al-sahara-dish-desc', p.descripcion));
+
+    var pie = el('div', 'd-flex justify-content-between align-items-center mt-auto gap-2');
+    var precio = el('div', 'al-sahara-dish-precios');
+    if (p.precioFinal < p.precio) {
+      var antes = el('s', 'al-sahara-dish-price-old', clp.format(p.precio));
+      antes.setAttribute('aria-label', 'Precio normal ' + clp.format(p.precio));
+      precio.append(antes, el('span', 'al-sahara-dish-price', clp.format(p.precioFinal) + ' CLP'));
+    } else {
+      precio.append(el('span', 'al-sahara-dish-price', clp.format(p.precio) + ' CLP'));
+    }
+
+    var btn = el('button', 'btn btn-sm btn-al-sahara-primario al-sahara-add', p.disponible ? 'Agregar' : 'Agotado');
+    btn.type = 'button';
+    btn.dataset.id = p.slug; // el carrito guarda el slug y la cantidad; nunca el precio
+    if (!p.disponible) { btn.disabled = true; btn.classList.remove('al-sahara-add'); }
+
+    pie.append(precio, btn);
+    body.append(pie);
+    card.append(foto, body);
+    col.append(card);
+    return col;
+  }
+
+  api('/products')
+    .then(function (lista) {
+      grid.textContent = '';
+      lista.forEach(function (p) { grid.append(tarjeta(p)); });
+      showCategory(categoriaActiva());
+      grid.querySelectorAll('.al-sahara-dish').forEach(function (d) { revealObserver.observe(d); });
+      estado.classList.add('d-none');
+    })
+    .catch(function (err) {
+      estado.textContent = 'No pudimos cargar el menú. ' + err.message;
+      estado.classList.remove('text-muted');
+      estado.classList.add('text-danger');
     });
-  }, { threshold: 0.15 });
-  revealEls.forEach(function (el) { revealObserver.observe(el); });
 })();
+message.txt

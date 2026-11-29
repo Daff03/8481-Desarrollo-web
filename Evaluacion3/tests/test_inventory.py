@@ -52,7 +52,8 @@ def test_catalogo_publico_solo_campos_permitidos(ctx):
     c, *_ = ctx
     r = c.get("/products", headers=GW)
     assert r.status_code == 200 and len(r.json()) == 12
-    assert set(r.json()[0]) == {"id", "slug", "nombre", "categoria", "precio", "disponible", "descripcion", "imagen", "popular"}
+    assert set(r.json()[0]) == {"id", "slug", "nombre", "categoria", "precio", "precioFinal", "promocion", "disponible",
+                                "descripcion", "imagen", "popular"}
 
 
 def test_sin_credencial_o_llamador_equivocado(ctx):
@@ -168,16 +169,80 @@ def test_release_devuelve_stock_una_sola_vez(ctx):
     assert c.post("/internal/release", headers=ORD, json={"orderId": "nunca"}).status_code == 404
 
 
-def test_promocion_vigente_se_aplica_al_precio(ctx):
+def fijar_hora_local(c, monkeypatch, iso):
+    """Fija el reloj local (America/Santiago) del servicio que atiende al cliente de pruebas."""
+    from datetime import datetime
+    g = next(r.endpoint for r in c.app.routes if getattr(r, "path", None) == "/health").__globals__
+    monkeypatch.setitem(g, "local_now", lambda: datetime.fromisoformat(iso).replace(tzinfo=g["TZ"]))
+    return g
+
+
+MARTES, DOMINGO = "2026-11-24T13:00", "2026-11-29T13:00"   # dentro de la vigencia de "Martes de postres"
+
+
+def test_promocion_vigente_se_aplica_al_precio(ctx, monkeypatch):
     c, db, *_ = ctx
+    fijar_hora_local(c, monkeypatch, DOMINGO)
     db.promotions.delete_many({})
     db.promotions.insert_one({"titulo": "t", "descuentoPct": 15, "vigenciaDesde": "2000-01-01", "vigenciaHasta": "2999-12-31",
-                              "productIds": [db.products.find_one({"slug": "baklava"})["_id"]]})
+                              "productIds": [db.products.find_one({"slug": "baklava"})["_id"]]})   # sin diasSemana: todos los días
     r = c.post("/internal/reserve", headers=ORD, json={"orderId": "p", "items": [{"productId": pid(db, "baklava"), "cantidad": 1}]})
     assert r.json()["items"][0]["precioUnitario"] == 4242
     assert len(c.get("/promotions", headers=GW).json()) == 1
     db.promotions.update_many({}, {"$set": {"vigenciaHasta": "2001-01-01"}})
     assert c.get("/promotions", headers=GW).json() == []
+
+
+def test_seed_martes_de_postres_solo_los_martes(ctx):
+    c, db, *_ = ctx
+    promo = db.promotions.find_one({"titulo": "Martes de postres"})
+    assert promo["diasSemana"] == [2]   # 1 = lunes … 7 = domingo
+
+
+def test_martes_de_postres_no_rige_el_domingo(ctx, monkeypatch):
+    c, db, *_ = ctx
+    fijar_hora_local(c, monkeypatch, DOMINGO)
+    assert c.get("/promotions", headers=GW).json() == []
+    muhallabia = c.get("/products/muhallabia", headers=GW).json()
+    assert muhallabia["precioFinal"] == muhallabia["precio"] == 4490 and muhallabia["promocion"] is None
+    r = c.post("/internal/reserve", headers=ORD, json={"orderId": "dom", "items": [{"productId": "muhallabia", "cantidad": 1}]})
+    assert r.json()["items"][0]["precioUnitario"] == 4490
+
+
+def test_martes_de_postres_rige_el_martes_en_menu_y_en_el_cobro(ctx, monkeypatch):
+    c, db, *_ = ctx
+    fijar_hora_local(c, monkeypatch, MARTES)
+    promos = c.get("/promotions", headers=GW).json()
+    assert [(p["titulo"], p["dias"]) for p in promos] == [("Martes de postres", ["martes"])]
+    menu = {p["slug"]: p for p in c.get("/products", headers=GW).json()}
+    assert menu["muhallabia"]["precio"] == 4490 and menu["muhallabia"]["precioFinal"] == 3817
+    assert menu["muhallabia"]["promocion"] == {"titulo": "Martes de postres", "descuentoPct": 15}
+    assert menu["hummus-tradicional"]["precioFinal"] == 6990 and menu["hummus-tradicional"]["promocion"] is None   # no es postre
+    # lo que se cobra al reservar es exactamente lo que el menú mostró
+    r = c.post("/internal/reserve", headers=ORD, json={"orderId": "mar", "items": [{"productId": "muhallabia", "cantidad": 2}]})
+    assert r.json()["items"][0]["precioUnitario"] == menu["muhallabia"]["precioFinal"] and r.json()["total"] == 7634
+
+
+def test_el_dia_se_decide_con_la_hora_de_chile_y_no_con_utc(ctx):
+    """Martes 22:30 en Santiago ya es miércoles en UTC: la promoción del martes debe seguir vigente."""
+    from datetime import datetime, timezone
+    c, db, *_ = ctx
+    g = next(r.endpoint for r in c.app.routes if getattr(r, "path", None) == "/health").__globals__
+    instante = datetime(2026, 11, 25, 1, 30, tzinfo=timezone.utc)      # miércoles en UTC
+    assert instante.isoweekday() == 3
+    local = instante.astimezone(g["TZ"])                                # martes 22:30 en Chile (UTC-3 en verano)
+    assert local.isoweekday() == 2
+    assert [x["titulo"] for x in g["active_promotions"](db, local)] == ["Martes de postres"]
+    assert g["active_promotions"](db, instante) == []   # con el día UTC (miércoles) se habría perdido
+
+
+def test_con_dos_promociones_se_aplica_la_mayor_y_no_se_suman(ctx, monkeypatch):
+    c, db, *_ = ctx
+    fijar_hora_local(c, monkeypatch, MARTES)
+    db.promotions.insert_one({"titulo": "Kunafa del mes", "descuentoPct": 30, "vigenciaDesde": "2026-11-01", "vigenciaHasta": "2026-11-30",
+                              "productIds": [db.products.find_one({"slug": "kunafa"})["_id"]]})
+    kunafa = c.get("/products/kunafa", headers=GW).json()
+    assert kunafa["promocion"]["titulo"] == "Kunafa del mes" and kunafa["precioFinal"] == 4193   # 5.990 − 30 %, no − 45 %
 
 
 def test_reserva_acepta_slug_y_devuelve_el_id(ctx):
