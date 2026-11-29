@@ -28,7 +28,7 @@
         <a href="pedido.php" class="btn btn-al-sahara-primario px-4" aria-label="Ver carrito">Carrito (<span id="cartCount">0</span>)</a>
         <a href="login.php" id="btnIngresar" class="btn btn-al-sahara-oscuro px-4">Ingresar</a>
         <div id="sesionBox" class="d-none flex-column flex-lg-row gap-2">
-          <a href="cuenta.php" class="btn btn-al-sahara-oscuro px-4">Mi cuenta</a>
+          <a href="cuenta.php" id="btnCuenta" class="btn btn-al-sahara-oscuro px-4">Mi cuenta</a>
           <button type="button" id="btnSalir" class="btn btn-al-sahara-secundario px-4">Salir</button>
         </div>
       </div>
@@ -68,6 +68,9 @@
       ingresar.classList.add('d-none');
       box.classList.remove('d-none');
       box.classList.add('d-flex');
+      // Cajero y administrador no tienen perfil de cliente: su acceso es el panel del restaurante
+      var cuenta = document.getElementById('btnCuenta');
+      if (cuenta && s.role && s.role !== 'cliente') { cuenta.href = 'admin.php'; cuenta.textContent = 'Panel'; }
     } catch (e) { /* sin conexión: se mantiene "Ingresar" */ }
   });
 

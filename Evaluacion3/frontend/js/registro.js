@@ -39,6 +39,7 @@
       form.reset();
       showAlert('alerta', 'Cuenta creada. Revisa tu correo para confirmarlo antes de iniciar sesión.', true);
     } catch (err) {
+      marcarCampos(form, err.fields); // si el backend rechazó campos puntuales, se marcan en rojo
       showAlert('alerta', err.message, false);
     } finally { btn.disabled = false; }
   });

@@ -125,7 +125,8 @@ def public(p: dict, promo: dict | None = None) -> dict:
 
 
 def staff_view(p: dict, promo: dict | None = None) -> dict:
-    return public(p, promo) | {"stock": p["stock"], "activo": p["activo"]}
+    """'disponible' (público) ya combina el interruptor con el stock; 'habilitado' es solo el interruptor que maneja el personal."""
+    return public(p, promo) | {"stock": p["stock"], "activo": p["activo"], "habilitado": bool(p["disponible"])}
 
 
 class ProductIn(BaseModel):

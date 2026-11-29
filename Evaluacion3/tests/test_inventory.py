@@ -260,7 +260,7 @@ def test_vista_admin_incluye_baja_y_stock(ctx):
     assert c.get("/admin/products", headers=as_("cliente")).status_code == 403
     assert c.get("/admin/products", headers=GW).status_code == 401
     lista = c.get("/admin/products", headers=as_("cajero")).json()
-    assert len(lista) == 12 and all("stock" in p and "activo" in p for p in lista)
+    assert len(lista) == 12 and all("stock" in p and "activo" in p and "habilitado" in p for p in lista)
     assert [p for p in lista if p["slug"] == "kunafa"][0]["activo"] is False
     assert all("stock" not in p for p in c.get("/products", headers=GW).json())  # lo público sigue sin stock
 

@@ -7,3 +7,11 @@
 .al-sahara-cart-row:last-child { border-bottom: none; }
 .al-sahara-cart-row .qty { width: 72px; }
 .al-sahara-total { font-family: var(--font-titulos); font-size: 1.4rem; color: var(--color-acento-oscuro); }
+
+/* Panel del restaurante (admin.php) */
+.al-sahara-admin-tabs .nav-link { color: var(--color-texto-secundario); font-weight: 500; }
+.al-sahara-admin-tabs .nav-link.active { color: var(--color-primario); font-weight: 600; }
+.al-sahara-admin-order { border: 1px solid rgba(44,26,14,.12); border-radius: var(--radius-base); padding: .9rem 1rem; margin-bottom: .75rem; }
+.al-sahara-admin-table th { font-size: .8rem; font-weight: 600; color: var(--color-texto-secundario); white-space: nowrap; }
+.al-sahara-admin-table td { font-size: .9rem; }
+.al-sahara-admin-kpi { background: var(--color-secundario); border-radius: var(--radius-base); padding: .75rem 1.25rem; min-width: 180px; }
