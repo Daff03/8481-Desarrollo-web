@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from pymongo import ASCENDING, DESCENDING, ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
+from shared import correlation
 from shared.events import EventBus, EventBusUnavailable
 from shared.service_auth import make_guard
 
@@ -117,7 +118,9 @@ GQL = ("graphql-gateway",)
 
 
 def audit(event, **f):
-    log.info(json.dumps({"ts": int(time.time()), "service": "orders", "event": event, **f}))  # sin direcciones ni contactos
+    # sin direcciones ni contactos; cid une este log con el del gateway (ausente en barridos y eventos)
+    cid = correlation.current()
+    log.info(json.dumps({"ts": int(time.time()), "service": "orders", "event": event, **({"cid": cid} if cid else {}), **f}))
 
 
 def now():
@@ -255,7 +258,7 @@ def apply_payment(db, payload: dict, event_id: str) -> str:
         if paid is None:
             return "noop"  # ya estaba pagado
         ensure_boleta(db, paid)
-        audit("order_paid", order=str(o["_id"]))
+        audit("order_paid", order=str(o["_id"]), event_id=event_id)  # event_id = "pago-<id del pago>" en payments
         return "paid"
     except Exception:
         db.processed_events.delete_one({"_id": event_id})  # permite que el broker reintente
@@ -305,6 +308,7 @@ async def lifespan(app):
 
 
 app = FastAPI(title="orders", docs_url=None, redoc_url=None, lifespan=lifespan)
+correlation.install(app)
 
 
 # ------------------------------------------------------------------ modelos

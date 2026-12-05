@@ -4,7 +4,7 @@ Todo pasa por las mismas reglas que un usuario real: hashes en auth, stock atomi
 pasarela simulada (que firma el webhook ella misma), boleta correlativa y correos en mail-outbox/outbox.jsonl.
 Es idempotente: si lo corres dos veces no duplica clientes, y solo crea los pedidos y reservas que falten.
 
-Uso (PowerShell, desde la carpeta Evaluacion2, con el sistema levantado):
+Uso (PowerShell, desde la carpeta Evaluacion3, con el sistema levantado):
   $env:CAJERO_EMAIL="cajero@alsahara.cl"; $env:CAJERO_PASS="<SEED_CAJERO_PASSWORD de secrets/seed.env>"
   python scripts\\seed_test_data.py --clientes 30 --pedidos 80 --reservas 15
 

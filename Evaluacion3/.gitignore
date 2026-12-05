@@ -7,3 +7,7 @@ __pycache__/
 node_modules/
 secrets/
 mail-outbox/
+.pytest_cache/
+# documentos de la entrega (informe, guía, evidencias): se envían aparte, no van en el repositorio
+docs/*
+!docs/.gitkeep

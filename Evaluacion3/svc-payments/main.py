@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, ValidationError
 from pymongo import ASCENDING
 from pymongo.errors import DuplicateKeyError
 
-from shared import signing
+from shared import correlation, signing
 from shared.events import EventBus, EventBusUnavailable
 from shared.service_auth import make_guard
 
@@ -74,7 +74,8 @@ guard = make_guard("payments", {"gateway": "gw-payments", "graphql-gateway": "gq
 
 
 def audit(event, **f):
-    log.info(json.dumps({"ts": int(time.time()), "service": "payments", "event": event, **f}))
+    cid = correlation.current()  # une este log con el del gateway
+    log.info(json.dumps({"ts": int(time.time()), "service": "payments", "event": event, **({"cid": cid} if cid else {}), **f}))
 
 
 def now():
@@ -120,6 +121,7 @@ async def lifespan(app):
 
 
 app = FastAPI(title="payments", docs_url=None, redoc_url=None, lifespan=lifespan)
+correlation.install(app)
 
 
 class PaymentIn(BaseModel):

@@ -1,6 +1,6 @@
 # Evidencias faltantes del informe: RF4, RF6, RF7, RF9, RF13 y GraphQL.
 #
-# Uso (PowerShell, desde la carpeta Evaluacion2, con el sistema levantado y seed_test_data.py ya ejecutado):
+# Uso (PowerShell, desde la carpeta Evaluacion3, con el sistema levantado y seed_test_data.py ya ejecutado):
 #   .\scripts\evidencias_faltantes.ps1                 # todos los bloques
 #   .\scripts\evidencias_faltantes.ps1 -Solo RF9,GQL   # solo algunos (RF4, RF6, RF7, RF9, RF13, GQL)
 # Si Windows bloquea el script:  powershell -ExecutionPolicy Bypass -File .\scripts\evidencias_faltantes.ps1
@@ -21,7 +21,7 @@ $Comuna   = "Vi$([char]0x00F1)a del Mar"   # unica comuna con cobertura (coverag
 # ------------------------------------------------------------------ utilidades
 function Leer-SeedEnv {
     $f = Join-Path (Get-Location) "secrets\seed.env"
-    if (-not (Test-Path $f)) { throw "No encuentro $f. Ejecuta el script desde la carpeta Evaluacion2." }
+    if (-not (Test-Path $f)) { throw "No encuentro $f. Ejecuta el script desde la carpeta Evaluacion3." }
     $v = @{}
     Get-Content $f | Where-Object { $_ -match "^\s*([A-Z_]+)=(.*)$" } | ForEach-Object { $v[$Matches[1]] = $Matches[2].Trim() }
     return $v

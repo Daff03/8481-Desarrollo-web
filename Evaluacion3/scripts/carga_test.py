@@ -2,11 +2,11 @@
 
 IMPORTANTE: el gateway limita a RATE_LIMIT_PER_MIN solicitudes por minuto, por IP y por ruta (300 por defecto).
 Desde un solo equipo esa cuota se agota en el primer segundo y el resto serian 429. Antes de medir:
-  1. En Evaluacion2/.env:  RATE_LIMIT_PER_MIN=1000000
+  1. En Evaluacion3/.env:  RATE_LIMIT_PER_MIN=1000000
   2. docker compose up -d gateway
   3. Al terminar, volver al valor original y repetir el paso 2. Declararlo en el informe.
 
-Uso (PowerShell, desde Evaluacion2):
+Uso (PowerShell, desde Evaluacion3):
   $env:ADMIN_EMAIL="admin@alsahara.cl"; $env:ADMIN_PASS="<de secrets/seed.env>"
   python scripts\\carga_test.py --hilos 50 --segundos 30
 En otra terminal, durante la prueba:

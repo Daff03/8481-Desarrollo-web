@@ -396,3 +396,34 @@ def test_graphql_gateway_no_crea_pedidos_ni_toca_rutas_internas(ctx):
     assert c.post("/orders", headers=as_gql("cliente"), json=body()).status_code == 403
     assert c.get("/reports/sales", headers=as_gql("administrador", "adm")).status_code == 403
     assert c.get("/internal/orders/" + "0" * 24, headers=as_gql("administrador", "adm")).status_code == 403
+
+
+# ------------------------------------------------------------------ trazabilidad (Unidad 3)
+def _audits(caplog):
+    import json as _json
+    return [_json.loads(r.getMessage()) for r in caplog.records if r.name == "orders" and r.getMessage().startswith("{")]
+
+
+def test_audit_registra_el_id_de_correlacion_del_gateway(ctx, caplog):
+    c, *_ = ctx
+    caplog.set_level("INFO", logger="orders")
+    r = c.post("/orders", headers=as_("cliente") | {"X-Correlation-Id": "0123456789abcdef"}, json=body())
+    assert r.status_code == 201
+    creado = [a for a in _audits(caplog) if a["event"] == "order_created"]
+    assert creado and creado[-1]["cid"] == "0123456789abcdef" and creado[-1]["order"] == r.json()["id"]
+
+
+def test_audit_descarta_un_id_de_correlacion_con_formato_invalido(ctx, caplog):
+    c, *_ = ctx
+    caplog.set_level("INFO", logger="orders")
+    assert c.post("/orders", headers=as_("cliente") | {"X-Correlation-Id": "x\" , \"rol\": \"admin"}, json=body()).status_code == 201
+    assert all("cid" not in a for a in _audits(caplog) if a["event"] == "order_created")
+
+
+def test_order_paid_registra_el_evento_de_pago_que_lo_origino(ctx, caplog):
+    c, db, *_, mod = ctx
+    caplog.set_level("INFO", logger="orders")
+    o = crear(c)
+    assert pagar(mod, db, o, eid="pago-abc") == "paid"
+    pagado = [a for a in _audits(caplog) if a["event"] == "order_paid"]
+    assert pagado and pagado[-1]["event_id"] == "pago-abc" and pagado[-1]["order"] == o["id"]
