@@ -265,9 +265,21 @@ def apply_payment(db, payload: dict, event_id: str) -> str:
         raise
 
 
+def on_payment(db, bus, payload: dict, event_id: str) -> str:
+    """Aplica el pago y, si quedó pagado, envía de inmediato el correo de la boleta. Sin esto el correo esperaba al
+    ciclo de mantenimiento (hasta 60 s; en RUN04 llegó 53 s después de que el cliente vio el pago confirmado)."""
+    result = apply_payment(db, payload, event_id)
+    if result == "paid":
+        try:
+            flush_outbox(db, bus)
+        except Exception:  # mejor esfuerzo: el pago ya quedó registrado y el ciclo de mantenimiento reintenta el correo
+            log.warning(json.dumps({"event": "outbox_flush_failed", "order": payload.get("order_id")}))
+    return result
+
+
 def start_consumer(stop: threading.Event):
     def handler(payload, event_id):
-        apply_payment(get_db(), payload, event_id)
+        on_payment(get_db(), get_bus(), payload, event_id)
 
     def loop():
         bus = get_bus()

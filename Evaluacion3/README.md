@@ -54,10 +54,21 @@ de contratos y reglas, pero no reemplazan las pruebas de extremo a extremo desde
 ```
 python -m venv .venv
 .venv\Scripts\pip install -r requirements-dev.txt
-.venv\Scripts\python -m pytest tests -q          # 184 aprobadas, 1 omitida
+.venv\Scripts\python -m pytest tests -q          # 186 aprobadas, 1 omitida
 ```
 `tests/test_consistencia.py` vigila que versiones, puertos, referencias de secretos, compose, Dockerfiles y llamadas
 del frontend sigan cuadrando.
+
+## Validación de extremo a extremo
+`tests_e2e/e2e_validacion.py` recorre el sitio en Chrome con Playwright, contra el sistema levantado, en escritorio
+(1920×1080) y en móvil emulado (iPhone 12 Pro y 360×800). Necesita Docker, XAMPP y el estado restaurado.
+```
+.venv\Scripts\pip install -r tests_e2eequirements.txt
+.venv\Scripts\python tests_e2e\e2e_validacion.py --corrida RUN07 --ejecutor "Nombre"
+```
+Guarda capturas, resultados, respuestas del gateway con su `X-Correlation-Id`, errores de consola y las líneas de
+log con esos IDs en `docs/evidencias/<corrida>/`, carpeta que no se versiona. Crea cuentas de cliente ficticias en
+cada ejecución y no guarda contraseñas, cookies ni tokens. `--solo P01,P05,P12` ejecuta solo esas pruebas.
 
 ## Versiones verificadas
 | Pieza | Versión |

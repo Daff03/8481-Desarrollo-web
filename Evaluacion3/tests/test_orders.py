@@ -160,6 +160,24 @@ def test_pago_aprobado_marca_pagado_emite_boleta_y_envia_correo(ctx):
     assert db.orders.find_one({})["boleta"]["enviada_por_correo"] is True
 
 
+def test_el_correo_de_la_boleta_sale_al_confirmarse_el_pago(ctx):
+    # INC-10: el correo no debe esperar al ciclo de mantenimiento
+    c, db, _, _, bus, mod = ctx
+    o = crear(c)
+    assert mod.on_payment(db, bus, {"order_id": o["id"], "amount": o["total"], "provider_ref": "sim-1"}, "ev-1") == "paid"
+    assert [p["template"] for t, p, _ in bus.sent] == ["boleta"] and db.outbox.count_documents({}) == 0
+    assert mod.on_payment(db, bus, {"order_id": o["id"], "amount": o["total"], "provider_ref": "sim-1"}, "ev-1") == "duplicate"
+    assert len(bus.sent) == 1
+
+
+def test_si_el_broker_cae_el_pago_igual_queda_y_el_correo_espera(ctx):
+    c, db, _, _, bus, mod = ctx
+    o = crear(c)
+    bus.down = True
+    assert mod.on_payment(db, bus, {"order_id": o["id"], "amount": o["total"], "provider_ref": "sim-1"}, "ev-2") == "paid"
+    assert db.orders.find_one({})["estado"] == "PAGADO" and db.outbox.count_documents({}) == 1   # el mantenimiento lo reintenta
+
+
 def test_pago_duplicado_o_repetido_no_duplica_nada(ctx):
     c, db, _, _, bus, mod = ctx
     o = crear(c)

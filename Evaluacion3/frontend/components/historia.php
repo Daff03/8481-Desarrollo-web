@@ -1,6 +1,6 @@
 <section id="historia" class="py-5" style="background-color: var(--color-primario);">
   <div class="container">
-    <div class="row align-items-center g-5">
+    <div class="row align-items-center g-4 g-lg-5">
 
       <div class="col-lg-6 order-2 order-lg-1">
         <small class="text-uppercase fw-semibold" style="color: var(--color-acento); letter-spacing: 2px;">

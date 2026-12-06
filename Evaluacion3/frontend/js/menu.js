@@ -137,4 +137,3 @@
       estado.classList.add('text-danger');
     });
 })();
-message.txt

@@ -1,6 +1,6 @@
 <section id="contacto" class="py-5" style="background-color: var(--color-secundario);">
   <div class="container">
-    <div class="row g-5">
+    <div class="row g-4 g-lg-5">
 
       <div class="col-lg-6">
         <h3 class="mb-4">Reservar mesa</h3>

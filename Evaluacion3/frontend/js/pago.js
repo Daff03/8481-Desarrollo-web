@@ -54,10 +54,13 @@
     }
   }
 
-  // Al volver de la pasarela, el aviso del proveedor llega al backend de forma asíncrona: se consulta hasta que cambie el estado.
+  // Al volver de la pasarela, el aviso del proveedor llega al backend de forma asíncrona: se consulta hasta que cambie el estado
+  // y, ya pagado, hasta que aparezca la boleta (orders la emite justo después de marcar PAGADO; ver INC-09).
   async function esperarConfirmacion(intentos) {
     var o = await cargar();
-    if (o && o.estado === 'CREADO' && !(o.pago && o.pago.estado === 'RECHAZADO') && intentos > 0) {
+    var esperandoPago = o && o.estado === 'CREADO' && !(o.pago && o.pago.estado === 'RECHAZADO');
+    var esperandoBoleta = o && o.estado !== 'CREADO' && o.estado !== 'CANCELADO' && !o.boleta;
+    if ((esperandoPago || esperandoBoleta) && intentos > 0) {
       setTimeout(function () { esperarConfirmacion(intentos - 1); }, 1500);
     }
   }
